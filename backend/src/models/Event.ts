@@ -87,8 +87,7 @@ const eventSchema = new Schema<IEvent>(
       required: [true, "Available seats are required"],
       min: [0, "Available seats cannot be negative"],
       validate: {
-        validator: (value: number) =>
-          Number.isInteger(value),
+        validator: (value: number) => Number.isInteger(value),
         message: "Available seats must be a whole number",
       },
     },
@@ -99,8 +98,6 @@ const eventSchema = new Schema<IEvent>(
   }
 );
 
-// Enforce event code uniqueness at database level.
-eventSchema.index({ eventCode: 1 }, { unique: true });
 
 const Event = mongoose.model<IEvent>("Event", eventSchema);
 
