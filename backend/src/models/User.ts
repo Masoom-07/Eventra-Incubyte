@@ -56,7 +56,7 @@ const userSchema = new Schema<IUser>(
 );
 
 
-userSchema.index({ email: 1 }, { unique: true });
+
 
 const User = mongoose.model<IUser>("User", userSchema);
 
