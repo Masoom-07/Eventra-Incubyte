@@ -2,35 +2,35 @@
 import User from "../../src/models/User";
 
 describe("User Model Validation", () => {
-  it("should accept a valid user", () => {
+  it("should accept a valid user", async () => {
     const user = new User({
       name: "Masoom Raza",
       email: "masoom@example.com",
       passwordHash: "hashed_password_123",
     });
 
-    expect(user.validateSync()).toBeUndefined();
+    await expect(user.validate()).resolves.toBeUndefined();
   });
 
-  it("should require name, email and passwordHash", () => {
+  it("should require name, email and passwordHash", async () => {
     const user = new User({});
 
-    const error = user.validateSync();
+    const error = await user.validate().catch((err) => err);
 
     expect(error).toBeDefined();
-    expect(error?.errors.name).toBeDefined();
-    expect(error?.errors.email).toBeDefined();
-    expect(error?.errors.passwordHash).toBeDefined();
+    expect(error.errors.name).toBeDefined();
+    expect(error.errors.email).toBeDefined();
+    expect(error.errors.passwordHash).toBeDefined();
   });
 
-  it("should reject an invalid email", () => {
+  it("should reject an invalid email", async () => {
     const user = new User({
       name: "Masoom",
       email: "invalid-email",
       passwordHash: "hashed_password_123",
     });
 
-    expect(user.validateSync()).toBeDefined();
+    await expect(user.validate()).rejects.toThrow();
   });
 
   it("should assign user role by default", () => {
@@ -43,7 +43,7 @@ describe("User Model Validation", () => {
     expect(user.role).toBe("user");
   });
 
-  it("should reject an invalid role", () => {
+  it("should reject an invalid role", async () => {
     const user = new User({
       name: "Masoom",
       email: "masoom@example.com",
@@ -51,10 +51,10 @@ describe("User Model Validation", () => {
       role: "superuser",
     });
 
-    expect(user.validateSync()).toBeDefined();
+    await expect(user.validate()).rejects.toThrow();
   });
 
-  it("should accept admin role", () => {
+  it("should accept admin role", async () => {
     const user = new User({
       name: "Admin",
       email: "admin@example.com",
@@ -62,6 +62,6 @@ describe("User Model Validation", () => {
       role: "admin",
     });
 
-    expect(user.validateSync()).toBeUndefined();
+    await expect(user.validate()).resolves.toBeUndefined();
   });
 });

@@ -23,7 +23,7 @@ describe("Event Model Validation", () => {
 
     await expect(event.validate()).rejects.toThrow();
 
-    const error = event.validateSync();
+    const error = await event.validate().catch((err) => err);
 
     expect(error?.errors.eventCode).toBeDefined();
     expect(error?.errors.name).toBeDefined();
