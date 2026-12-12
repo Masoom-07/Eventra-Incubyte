@@ -1,0 +1,6 @@
+{
+  "name": "EVENTRA",
+  "description": "Discover concerts, championship matches, technology summits, and cultural galas with transparent pricing and instant e-tickets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
