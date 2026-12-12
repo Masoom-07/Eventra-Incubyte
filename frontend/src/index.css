@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #294C83;
+  --color-on-primary: #FFFFFF;
+  --color-primary-hover: #22467D;
+  --color-primary-container: #D7E3FF;
+  --color-on-primary-container: #001B3F;
+  --color-champagne-gold: #C6A76B;
+  --color-on-champagne-gold: #261900;
+  --color-champagne-tint: #FFEFD5;
+  --color-warm-ivory: #F8F7F3;
+  --color-surface: #F8F7F3;
+  --color-on-surface: #303846;
+  --color-surface-container-lowest: #FFFFFF;
+  --color-surface-container-low: #E9EEF5;
+  --color-surface-container: #E9EEF5;
+  --color-on-surface-variant: #5B6270;
+  --color-muted-grey: #818896;
+  --color-outline: #DDE2EA;
+  --color-outline-variant: #E9EEF5;
+  --color-success: #DDF3E4;
+  --color-on-success: #14532D;
+  --color-error: #FCE4E4;
+  --color-on-error: #7F1D1D;
+
+  --font-display: "Plus Jakarta Sans", sans-serif;
+  --font-headline: "Plus Jakarta Sans", sans-serif;
+  --font-title: "Plus Jakarta Sans", sans-serif;
+  --font-body: "Lato", sans-serif;
+  --font-label: "Lato", sans-serif;
+  --font-mono: "Source Code Pro", monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #F8F7F3;
+    color: #303846;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  @media print {
+    @page {
+      size: auto;
+      margin: 12mm;
+    }
+
+    html,
+    body {
+      background-color: #FFFFFF !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
+}
