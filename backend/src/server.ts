@@ -1,6 +1,7 @@
 
 import "dotenv/config";
 import http from "node:http";
+
 import app from "./app";
 import { connectDatabase } from "./config/database";
 
@@ -11,10 +12,14 @@ export const startServer = async (): Promise<http.Server> => {
     throw new Error("MONGODB_URI is not configured");
   }
 
+  const port = Number(process.env.PORT) || 5000;
+
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("PORT must be a valid port between 1 and 65535");
+  }
+
   
   await connectDatabase(mongoUri);
-
-  const port = Number(process.env.PORT) || 5000;
 
   return new Promise((resolve, reject) => {
     const server = app.listen(port, () => {
@@ -26,10 +31,14 @@ export const startServer = async (): Promise<http.Server> => {
   });
 };
 
-
 if (require.main === module) {
-  startServer().catch((error: Error) => {
+  startServer().catch(async (error: Error) => {
     console.error("Server startup failed:", error.message);
+
+    await import("mongoose").then(({ default: mongoose }) =>
+      mongoose.disconnect()
+    );
+
     process.exit(1);
   });
 }

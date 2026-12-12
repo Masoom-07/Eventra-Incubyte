@@ -182,7 +182,7 @@ export const searchEvents = async (
         return;
       }
 
-      // Include the entire end date when a date-only value is supplied.
+     
       if (/^\d{4}-\d{2}-\d{2}$/.test(filters.endDate)) {
         endDate.setUTCHours(23, 59, 59, 999);
       }
@@ -286,7 +286,7 @@ export const updateEvent = async (
       req.params.id,
       validation.data,
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       }
     );
@@ -392,7 +392,7 @@ export const addSeats = async (
         },
       },
       {
-        new: true,
+        returnDocument: "after",
       }
     );
 

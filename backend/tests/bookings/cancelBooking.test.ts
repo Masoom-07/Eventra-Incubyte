@@ -4,7 +4,7 @@ process.env.JWT_SECRET = "test_jwt_secret_for_eventra_123456789";
 import request from "supertest";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
-import { MongoMemoryServer } from "mongodb-memory-server";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
 import app from "../../src/app";
 import User from "../../src/models/User";
 import Event from "../../src/models/Event";
@@ -14,16 +14,21 @@ import { connectDatabase } from "../../src/config/database";
 jest.setTimeout(30000);
 
 describe("POST /api/bookings/:id/cancel", () => {
-  let mongoServer: MongoMemoryServer;
+  let mongoServer: MongoMemoryReplSet;
   let userToken: string;
   let otherUserToken: string;
   let bookingId: mongoose.Types.ObjectId;
   let eventId: mongoose.Types.ObjectId;
 
-  beforeAll(async () => {
-    mongoServer = await MongoMemoryServer.create();
-    await connectDatabase(mongoServer.getUri());
-  }, 30000);
+ beforeAll(async () => {
+  mongoServer = await MongoMemoryReplSet.create({
+    replSet: {
+      count: 1,
+    },
+  });
+
+  await connectDatabase(mongoServer.getUri());
+}, 60000);
 
   beforeEach(async () => {
     await User.deleteMany({});

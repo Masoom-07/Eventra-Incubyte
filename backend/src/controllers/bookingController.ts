@@ -2,13 +2,33 @@
 import { Response } from "express";
 import mongoose from "mongoose";
 import { z } from "zod";
+
 import Event from "../models/Event";
 import Booking from "../models/Booking";
 import { AuthenticatedRequest } from "../middleware/authMiddleware";
 
-const bookingSchema = z.object({
-  tickets: z.number().int().min(1, "At least one ticket must be booked"),
-}).strict();
+const bookingSchema = z
+  .object({
+    tickets: z.number().int().min(1, "At least one ticket must be booked"),
+  })
+  .strict();
+
+type TransactionFailure = {
+  success: false;
+  status: number;
+  message: string;
+};
+
+type TransactionSuccess = {
+  success: true;
+  bookingId: string;
+};
+
+type BookingTransactionResult =
+  | TransactionSuccess
+  | TransactionFailure;
+
+
 
 export const createBooking = async (
   req: AuthenticatedRequest,
@@ -42,72 +62,107 @@ export const createBooking = async (
   }
 
   const { tickets } = validation.data;
-
-  const event = await Event.findOneAndUpdate(
-    {
-      _id: req.params.id,
-      dateTime: { $gt: new Date() },
-      seatsAvailable: { $gte: tickets },
-    },
-    {
-      $inc: { seatsAvailable: -tickets },
-    },
-    {
-      returnDocument: "after",
-      runValidators: true,
-    }
-  );
-
-  if (!event) {
-    const existingEvent = await Event.findById(req.params.id);
-
-    if (!existingEvent) {
-      res.status(404).json({
-        status: "error",
-        message: "Event not found",
-      });
-      return;
-    }
-
-    if (existingEvent.dateTime <= new Date()) {
-      res.status(400).json({
-        status: "error",
-        message: "Cannot book tickets for a past event",
-      });
-      return;
-    }
-
-    res.status(400).json({
-      status: "error",
-      message: "Not enough seats available",
-    });
-    return;
-  }
+  const userId = req.user.id;
+  const session = await mongoose.startSession();
 
   try {
-    const booking = await Booking.create({
-      user: req.user.id,
-      event: event._id,
-      tickets,
-      totalPrice: event.ticketPrice * tickets,
-      bookedAt: new Date(),
-      status: "confirmed",
-    });
+    const transactionResult =
+      await session.withTransaction<BookingTransactionResult>(
+        async () => {
+          const event = await Event.findOneAndUpdate(
+            {
+              _id: req.params.id,
+              dateTime: { $gt: new Date() },
+              seatsAvailable: { $gte: tickets },
+            },
+            {
+              $inc: { seatsAvailable: -tickets },
+            },
+            {
+              returnDocument: "after",
+              runValidators: true,
+              session,
+            }
+          );
+
+          if (!event) {
+            const existingEvent = await Event.findById(req.params.id)
+              .session(session);
+
+            if (!existingEvent) {
+              return {
+                success: false,
+                status: 404,
+                message: "Event not found",
+              };
+            }
+
+            if (existingEvent.dateTime <= new Date()) {
+              return {
+                success: false,
+                status: 400,
+                message: "Cannot book tickets for a past event",
+              };
+            }
+
+            return {
+              success: false,
+              status: 400,
+              message: "Not enough seats available",
+            };
+          }
+
+          const [createdBooking] = await Booking.create(
+            [
+              {
+                user: userId,
+                event: event._id,
+                tickets,
+                totalPrice: event.ticketPrice * tickets,
+                bookedAt: new Date(),
+                status: "confirmed",
+              },
+            ],
+            { session }
+          );
+
+          return {
+            success: true,
+            bookingId: createdBooking._id.toString(),
+          };
+        }
+      );
+
+    if (!transactionResult) {
+      res.status(500).json({
+        status: "error",
+        message: "Booking could not be completed",
+      });
+      return;
+    }
+
+    if (!transactionResult.success) {
+      res.status(transactionResult.status).json({
+        status: "error",
+        message: transactionResult.message,
+      });
+      return;
+    }
+
+    const savedBooking = await Booking.findById(
+      transactionResult.bookingId
+    );
 
     res.status(201).json({
       status: "success",
       message: "Tickets booked successfully",
-      data: { booking },
+      data: { booking: savedBooking },
     });
-  } catch (error) {
-   
-    await Event.findByIdAndUpdate(event._id, {
-      $inc: { seatsAvailable: tickets },
-    });
-
-    throw error;
+  } finally {
+    await session.endSession();
   }
 };
+
 
 
 export const getMyBookings = async (
@@ -156,89 +211,136 @@ export const cancelBooking = async (
     return;
   }
 
-  const booking = await Booking.findById(req.params.id);
-
-  if (!booking) {
-    res.status(404).json({
-      status: "error",
-      message: "Booking not found",
-    });
-    return;
-  }
-
-  if (booking.user.toString() !== req.user.id) {
-    res.status(403).json({
-      status: "error",
-      message: "You can only cancel your own bookings",
-    });
-    return;
-  }
-
-  if (booking.status !== "confirmed") {
-    res.status(400).json({
-      status: "error",
-      message: "Booking has already been cancelled",
-    });
-    return;
-  }
-
-  const event = await Event.findById(booking.event);
-
-  if (!event) {
-    res.status(404).json({
-      status: "error",
-      message: "Associated event not found",
-    });
-    return;
-  }
-
-  if (event.dateTime <= new Date()) {
-    res.status(400).json({
-      status: "error",
-      message: "Cannot cancel booking after the event has started",
-    });
-    return;
-  }
-
-  
-  const cancelledBooking = await Booking.findOneAndUpdate(
-    {
-      _id: booking._id,
-      user: req.user.id,
-      status: "confirmed",
-    },
-    {
-      $set: { status: "cancelled" },
-    },
-    {
-      returnDocument: "after",
-    }
-  );
-
-  if (!cancelledBooking) {
-    res.status(400).json({
-      status: "error",
-      message: "Booking has already been cancelled",
-    });
-    return;
-  }
+  const userId = req.user.id;
+  const session = await mongoose.startSession();
 
   try {
-    await Event.findByIdAndUpdate(event._id, {
-      $inc: { seatsAvailable: booking.tickets },
-    });
-  } catch (error) {
-   
-    await Booking.findOneAndUpdate(
-      { _id: booking._id, status: "cancelled" },
-      { $set: { status: "confirmed" } }
-    );
-    throw error;
-  }
+    const transactionResult =
+      await session.withTransaction<BookingTransactionResult>(
+        async () => {
+          const booking = await Booking.findById(req.params.id)
+            .session(session);
 
-  res.status(200).json({
-    status: "success",
-    message: "Booking cancelled successfully",
-    data: { booking: cancelledBooking },
-  });
+          if (!booking) {
+            return {
+              success: false,
+              status: 404,
+              message: "Booking not found",
+            };
+          }
+
+          if (booking.user.toString() !== userId) {
+            return {
+              success: false,
+              status: 403,
+              message: "You can only cancel your own bookings",
+            };
+          }
+
+          if (booking.status !== "confirmed") {
+            return {
+              success: false,
+              status: 400,
+              message: "Booking has already been cancelled",
+            };
+          }
+
+          const event = await Event.findById(booking.event)
+            .session(session);
+
+          if (!event) {
+            return {
+              success: false,
+              status: 404,
+              message: "Associated event not found",
+            };
+          }
+
+          if (event.dateTime <= new Date()) {
+            return {
+              success: false,
+              status: 400,
+              message: "Cannot cancel booking after the event has started",
+            };
+          }
+
+          // Change booking status only if it is still confirmed.
+          const cancelledBooking = await Booking.findOneAndUpdate(
+            {
+              _id: booking._id,
+              user: userId,
+              status: "confirmed",
+            },
+            {
+              $set: { status: "cancelled" },
+            },
+            {
+              returnDocument: "after",
+              session,
+            }
+          );
+
+          if (!cancelledBooking) {
+            return {
+              success: false,
+              status: 400,
+              message: "Booking has already been cancelled",
+            };
+          }
+
+          // Restore the seats within the same transaction.
+          const updatedEvent = await Event.findByIdAndUpdate(
+            event._id,
+            {
+              $inc: { seatsAvailable: booking.tickets },
+            },
+            {
+              returnDocument: "after",
+              session,
+            }
+          );
+
+          // Throwing aborts the transaction and rolls back
+          // the booking status update as well.
+          if (!updatedEvent) {
+            throw new Error(
+              "Event could not be updated while cancelling booking"
+            );
+          }
+
+          return {
+            success: true,
+            bookingId: cancelledBooking._id.toString(),
+          };
+        }
+      );
+
+    if (!transactionResult) {
+      res.status(500).json({
+        status: "error",
+        message: "Booking cancellation could not be completed",
+      });
+      return;
+    }
+
+    if (!transactionResult.success) {
+      res.status(transactionResult.status).json({
+        status: "error",
+        message: transactionResult.message,
+      });
+      return;
+    }
+
+    const savedBooking = await Booking.findById(
+      transactionResult.bookingId
+    );
+
+    res.status(200).json({
+      status: "success",
+      message: "Booking cancelled successfully",
+      data: { booking: savedBooking },
+    });
+  } finally {
+    await session.endSession();
+  }
 };

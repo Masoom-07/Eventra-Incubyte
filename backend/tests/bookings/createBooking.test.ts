@@ -1,10 +1,10 @@
-
 process.env.JWT_SECRET = "test_jwt_secret_for_eventra_123456789";
 
 import request from "supertest";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
-import { MongoMemoryServer } from "mongodb-memory-server";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
+
 import app from "../../src/app";
 import User from "../../src/models/User";
 import Event from "../../src/models/Event";
@@ -14,15 +14,20 @@ import { connectDatabase } from "../../src/config/database";
 jest.setTimeout(30000);
 
 describe("POST /api/events/:id/book", () => {
-  let mongoServer: MongoMemoryServer;
+  let mongoServer: MongoMemoryReplSet;
   let userId: mongoose.Types.ObjectId;
   let eventId: mongoose.Types.ObjectId;
   let token: string;
 
   beforeAll(async () => {
-    mongoServer = await MongoMemoryServer.create();
+    mongoServer = await MongoMemoryReplSet.create({
+      replSet: {
+        count: 1,
+      },
+    });
+
     await connectDatabase(mongoServer.getUri());
-  }, 30000);
+  }, 60000);
 
   beforeEach(async () => {
     await User.deleteMany({});
@@ -41,7 +46,7 @@ describe("POST /api/events/:id/book", () => {
     token = jwt.sign(
       { sub: userId.toString(), role: "user" },
       process.env.JWT_SECRET!,
-      { expiresIn: "1h" }
+      { expiresIn: "1h" },
     );
 
     const event = await Event.create({
@@ -129,11 +134,105 @@ describe("POST /api/events/:id/book", () => {
   });
 
   it("should reject a booking for a non-existent event", async () => {
+    const nonExistentEventId = new mongoose.Types.ObjectId();
+
     const response = await request(app)
-      .post(`/api/events/${new mongoose.Types.ObjectId()}/book`)
+      .post(`/api/events/${nonExistentEventId}/book`)
       .set("Authorization", `Bearer ${token}`)
       .send({ tickets: 1 });
 
     expect(response.status).toBe(404);
+  });
+
+  it("should prevent overselling when users book simultaneously", async () => {
+    await Event.findByIdAndUpdate(eventId, {
+      seatsAvailable: 5,
+    });
+
+    const secondUser = await User.create({
+      name: "Second User",
+      email: "secondbooking@test.com",
+      passwordHash: "hashed-password",
+      role: "user",
+    });
+
+    const secondToken = jwt.sign(
+      { sub: secondUser._id.toString(), role: "user" },
+      process.env.JWT_SECRET!,
+      { expiresIn: "1h" },
+    );
+
+    const responses = await Promise.all([
+      request(app)
+        .post(`/api/events/${eventId}/book`)
+        .set("Authorization", `Bearer ${token}`)
+        .send({ tickets: 4 }),
+
+      request(app)
+        .post(`/api/events/${eventId}/book`)
+        .set("Authorization", `Bearer ${secondToken}`)
+        .send({ tickets: 4 }),
+    ]);
+
+    const successfulResponses = responses.filter(
+      (response) => response.status === 201,
+    );
+
+    const failedResponses = responses.filter(
+      (response) => response.status === 400,
+    );
+
+    expect(successfulResponses).toHaveLength(1);
+    expect(failedResponses).toHaveLength(1);
+
+    const updatedEvent = await Event.findById(eventId);
+    expect(updatedEvent?.seatsAvailable).toBe(1);
+
+    const bookings = await Booking.find({ event: eventId });
+
+    expect(bookings).toHaveLength(1);
+    expect(bookings[0].tickets).toBe(4);
+  });
+
+  it("should allow multiple simultaneous bookings when enough seats are available", async () => {
+    const secondUser = await User.create({
+      name: "Second User",
+      email: "secondbooking@test.com",
+      passwordHash: "hashed-password",
+      role: "user",
+    });
+
+    const secondToken = jwt.sign(
+      { sub: secondUser._id.toString(), role: "user" },
+      process.env.JWT_SECRET!,
+      { expiresIn: "1h" },
+    );
+
+    const responses = await Promise.all([
+      request(app)
+        .post(`/api/events/${eventId}/book`)
+        .set("Authorization", `Bearer ${token}`)
+        .send({ tickets: 3 }),
+
+      request(app)
+        .post(`/api/events/${eventId}/book`)
+        .set("Authorization", `Bearer ${secondToken}`)
+        .send({ tickets: 4 }),
+    ]);
+
+    expect(responses.every((response) => response.status === 201)).toBe(true);
+
+    const updatedEvent = await Event.findById(eventId);
+    expect(updatedEvent?.seatsAvailable).toBe(3);
+
+    const bookings = await Booking.find({ event: eventId });
+    expect(bookings).toHaveLength(2);
+
+    const totalBookedTickets = bookings.reduce(
+      (total, booking) => total + booking.tickets,
+      0,
+    );
+
+    expect(totalBookedTickets).toBe(7);
   });
 });
