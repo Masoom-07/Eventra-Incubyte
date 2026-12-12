@@ -1,4 +1,3 @@
-
 import mongoose, { Schema, Document } from "mongoose";
 
 export const EVENT_CATEGORIES = [
@@ -16,11 +15,13 @@ export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 export interface IEvent extends Document {
   eventCode: string;
   name: string;
+  description: string;
   venue: string;
   category: EventCategory;
   dateTime: Date;
   ticketPrice: number;
   seatsAvailable: number;
+  isFeatured: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -43,6 +44,13 @@ const eventSchema = new Schema<IEvent>(
       trim: true,
       minlength: [2, "Event name must contain at least 2 characters"],
       maxlength: [150, "Event name cannot exceed 150 characters"],
+    },
+
+    description: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: [2000, "Event description cannot exceed 2000 characters"],
     },
 
     venue: {
@@ -91,13 +99,17 @@ const eventSchema = new Schema<IEvent>(
         message: "Available seats must be a whole number",
       },
     },
+
+    isFeatured: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,
     versionKey: false,
-  }
+  },
 );
-
 
 const Event = mongoose.model<IEvent>("Event", eventSchema);
 

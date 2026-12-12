@@ -3,28 +3,32 @@ import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import Event from "../models/Event";
 
+const eventCategories = [
+  "concert",
+  "conference",
+  "sports",
+  "theatre",
+  "workshop",
+  "exhibition",
+  "other",
+] as const;
+
 const createEventSchema = z.object({
   eventCode: z.string().trim().min(3).max(30),
   name: z.string().trim().min(2).max(150),
+  description: z.string().trim().max(2000).optional().default(""),
   venue: z.string().trim().min(2).max(200),
-  category: z.enum([
-    "concert",
-    "conference",
-    "sports",
-    "theatre",
-    "workshop",
-    "exhibition",
-    "other",
-  ]),
+  category: z.enum(eventCategories),
   dateTime: z.coerce.date(),
   ticketPrice: z.number().finite().min(0),
   seatsAvailable: z.number().int().min(0),
+  isFeatured: z.boolean().optional().default(false),
 });
 
 export const createEvent = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   const validation = createEventSchema.safeParse(req.body);
 
@@ -68,7 +72,7 @@ export const createEvent = async (
 export const getUpcomingEvents = async (
   _req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const events = await Event.find({
@@ -85,38 +89,31 @@ export const getUpcomingEvents = async (
   }
 };
 
-
 export const searchEvents = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
-    const searchSchema = z.object({
-      name: z.string().trim().optional(),
-      venue: z.string().trim().optional(),
-      category: z.enum([
-        "concert",
-        "conference",
-        "sports",
-        "theatre",
-        "workshop",
-        "exhibition",
-        "other",
-      ]).optional(),
-      startDate: z.string().optional(),
-      endDate: z.string().optional(),
-      minPrice: z.coerce.number().finite().min(0).optional(),
-      maxPrice: z.coerce.number().finite().min(0).optional(),
-    }).refine(
-      (data) =>
-        !data.minPrice ||
-        !data.maxPrice ||
-        data.minPrice <= data.maxPrice,
-      {
-        message: "Minimum price cannot exceed maximum price",
-      }
-    );
+    const searchSchema = z
+      .object({
+        name: z.string().trim().optional(),
+        venue: z.string().trim().optional(),
+        category: z.enum(eventCategories).optional(),
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
+        minPrice: z.coerce.number().finite().min(0).optional(),
+        maxPrice: z.coerce.number().finite().min(0).optional(),
+      })
+      .refine(
+        (data) =>
+          data.minPrice === undefined ||
+          data.maxPrice === undefined ||
+          data.minPrice <= data.maxPrice,
+        {
+          message: "Minimum price cannot exceed maximum price",
+        },
+      );
 
     const validation = searchSchema.safeParse(req.query);
 
@@ -182,7 +179,6 @@ export const searchEvents = async (
         return;
       }
 
-     
       if (/^\d{4}-\d{2}-\d{2}$/.test(filters.endDate)) {
         endDate.setUTCHours(23, 59, 59, 999);
       }
@@ -204,10 +200,7 @@ export const searchEvents = async (
 
     query.dateTime = dateFilter;
 
-    if (
-      filters.minPrice !== undefined ||
-      filters.maxPrice !== undefined
-    ) {
+    if (filters.minPrice !== undefined || filters.maxPrice !== undefined) {
       const priceFilter: Record<string, number> = {};
 
       if (filters.minPrice !== undefined) {
@@ -233,34 +226,33 @@ export const searchEvents = async (
   }
 };
 
-
-const updateEventSchema = z.object({
-  eventCode: z.string().trim().min(3).max(30).transform(
-    (value) => value.toUpperCase()
-  ).optional(),
-  name: z.string().trim().min(2).max(150).optional(),
-  venue: z.string().trim().min(2).max(200).optional(),
-  category: z.enum([
-    "concert",
-    "conference",
-    "sports",
-    "theatre",
-    "workshop",
-    "exhibition",
-    "other",
-  ]).optional(),
-  dateTime: z.coerce.date().optional(),
-  ticketPrice: z.number().finite().min(0).optional(),
-  seatsAvailable: z.number().int().min(0).optional(),
-}).strict().refine(
-  (data) => Object.keys(data).length > 0,
-  { message: "At least one field must be provided" }
-);
+const updateEventSchema = z
+  .object({
+    eventCode: z
+      .string()
+      .trim()
+      .min(3)
+      .max(30)
+      .transform((value) => value.toUpperCase())
+      .optional(),
+    name: z.string().trim().min(2).max(150).optional(),
+    description: z.string().trim().max(2000).optional(),
+    venue: z.string().trim().min(2).max(200).optional(),
+    category: z.enum(eventCategories).optional(),
+    dateTime: z.coerce.date().optional(),
+    ticketPrice: z.number().finite().min(0).optional(),
+    seatsAvailable: z.number().int().min(0).optional(),
+    isFeatured: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field must be provided",
+  });
 
 export const updateEvent = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   if (!mongoose.isValidObjectId(req.params.id)) {
     res.status(400).json({
@@ -288,7 +280,7 @@ export const updateEvent = async (
       {
         returnDocument: "after",
         runValidators: true,
-      }
+      },
     );
 
     if (!event) {
@@ -321,11 +313,10 @@ export const updateEvent = async (
   }
 };
 
-
 export const deleteEvent = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   if (!mongoose.isValidObjectId(req.params.id)) {
     res.status(400).json({
@@ -355,14 +346,16 @@ export const deleteEvent = async (
   }
 };
 
-const addSeatsSchema = z.object({
-  seats: z.number().int().positive(),
-}).strict();
+const addSeatsSchema = z
+  .object({
+    seats: z.number().int().positive(),
+  })
+  .strict();
 
 export const addSeats = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   if (!mongoose.isValidObjectId(req.params.id)) {
     res.status(400).json({
@@ -393,7 +386,7 @@ export const addSeats = async (
       },
       {
         returnDocument: "after",
-      }
+      },
     );
 
     if (!event) {
