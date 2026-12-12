@@ -18,7 +18,7 @@ const app = express();
 app.use(helmet());
 
 const allowedOrigins = (
-  process.env.FRONTEND_URL || "http://localhost:5173"
+  process.env.CLIENT_URL || "http://localhost:5173"
 )
   .split(",")
   .map((origin) => origin.trim());
