@@ -1,0 +1,49 @@
+# AI Chat History – EVENTRA
+
+This folder contains the AI conversation histories related to the development of the EVENTRA Event Ticket Booking System.
+
+The purpose of maintaining these records is to provide transparency about how AI tools were used during the development process.
+
+## AI Tools Used
+
+- **ChatGPT:** Used for technical guidance, backend architecture discussions, debugging, testing suggestions, code review and documentation assistance.
+- **Google Gemini:** Used for development assistance and frontend-related guidance.
+- **Stitch:** Used to explore and create the frontend UI design.
+
+
+
+## Conversation History
+
+The conversation files and shared links in this folder document the AI-assisted discussions associated with different stages of the project, including:
+
+- UI/UX design and frontend planning
+- Backend architecture and API development
+- MongoDB schema design
+- Authentication and authorization
+- Event management and booking functionality
+- Test-driven development and debugging
+- Security review and error handling
+- Deployment and configuration
+- Project documentation
+
+# AI Conversation History
+
+The following conversation link provides access to the ChatGPT discussion related to EVENTRA development.
+
+1 ChatGPT (Technical guidance, development discussions, debugging and project assistance)
+https://chatgpt.com/share/6b1dbb42-1c60-83e8-ba7b-5e8ddf9a2b10
+https://chatgpt.com/share/6b1dbb55-8cc0-83ee-92ba-70beb1b89b63
+
+2. google stich ui link 
+https://stitch.google.com/projects/7624992235588806510
+
+## Transparency Statement
+
+AI tools were used as supporting resources during the development of EVENTRA. They helped with exploring technical approaches, understanding implementation choices, troubleshooting errors, reviewing code and improving documentation.
+
+The AI tools were not treated as a replacement for understanding the application. I reviewed, adapted, integrated and tested the implementation as part of the development process.
+
+The original conversation histories are retained to demonstrate how AI assistance was used throughout the project.
+
+
+
